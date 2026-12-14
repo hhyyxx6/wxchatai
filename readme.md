@@ -49,7 +49,7 @@ requirements.txt      依赖
    .venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
-3. 启动（Bot + 网页同进程，自动打开浏览器）：
+3. 启动（管理员启动）（Bot + 网页同进程，自动打开浏览器）：
 
    ```bat
    .venv\Scripts\python.exe scripts\run_all.py --config butler_config.json
