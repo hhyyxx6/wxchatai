@@ -1,12 +1,22 @@
 # -*- coding: utf-8 -*-
-"""真实运行启动器：复用 wxchatai-master 的 DeepSeek 配置并启动管家。
+"""真实运行启动器（**只跑 Bot，不开网页**）：从相邻的 wxchatai-master 借大模型配置。
 
-它会：
-  1. 从 wxchatai-master/config.py 读取 DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL / MODEL
-     （不打印密钥）写入当前进程环境变量；
-  2. 调用 butler.main 以真实网关（WechatautoGateway）启动。
+**文件作用**
+开发期不想把 api_key 写进 butler_config.json 时用这个。它去相邻目录
+`../wxchatai-master/config.py` 里读 DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL / MODEL，
+用 `os.environ.setdefault` 灌进环境变量（**不打印密钥**），再调 butler.main 启动。
 
-用法（在 wxchat 目录、且已用 scripts/setup_env.ps1 建好 .venv）：
+**环境变量**
+  WXCHATAI_MASTER_DIR   可覆盖 master 目录位置；留空则完全跳过借用，
+                        只依赖 butler_config.json 或已有的环境变量。
+
+**注意**
+  · 这是**开发便利**，不是部署方式：目标机器上没有 wxchatai-master，就借不到 key。
+    给别人用的打包版一律走 butler_config.json（见 install.iss 装的是 package 配置）。
+  · setdefault 的语义是"环境里已经有了就不覆盖"，所以外部先设好环境变量优先级更高。
+  · 被 `Run_Butler.bat` 调用。
+
+**用法**
     .venv\\Scripts\\python.exe scripts\\run_real.py --config butler_config.json
 """
 from __future__ import annotations

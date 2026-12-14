@@ -1,13 +1,27 @@
 # -*- coding: utf-8 -*-
-"""AgentBrain：把「记忆 + 人设 + 大模型 + 决策」组装成机器人大脑。
+"""AgentBrain：把「记忆 + 人设 + 大模型 + 决策」组装成机器人的大脑。
 
-职责：
-  · 记住对方说的话（短期上下文 + 定期长期摘要）；
-  · 组装 system prompt（人设契约 + 事实记忆 + 当前时间），携带历史上下文调用大模型；
-  · 依据消息内容决定代理回复还是转发（委托 DecisionEngine）；
-  · 无大模型时退化为模板回复，保证框架可运行。
+**文件作用**
+engine.py 只管"收到消息该走哪条路"，具体"怎么回、回什么"全交给这里。
+它是唯一同时接触记忆、人格、大模型三个子系统的模块，等于总装车间。
 
-引擎（ButlerEngine）只需在指定人消息分支里调用 decide / generate_reply / remember_*。
+**职责**
+  · remember_user / remember_assistant  记下对话（写短期上下文 + 待总结日志）
+  · maybe_summarize                     攒够阈值就压缩成长期记忆块（调 llm.summarize）
+  · build_messages                      拼 system prompt（人格契约 + 事实记忆 + 当前时间）
+                                        并附带最近 N 轮上下文
+  · decide                              转调 decision.DecisionEngine，判回复还是转发
+  · generate_reply                      真正请求大模型；失败时退化为模板回复
+  · load_persona                        取人格：已分配 → prompts/<昵称>.md → 内置默认
+
+**降级策略（重要）**
+没有大模型、没网络、模型报错时，generate_reply 回落到模板文本而不是抛异常。
+保证"框架永远能跑起来"，不会因为模型挂了就连消息都不回。
+
+**与谁配合**
+  engine.py 在指定人消息分支里调 decide / generate_reply / remember_*；
+  memory.py 提供两层记忆读写；persona.py 提供人设与拟人化；
+  llm.py 提供模型调用；decision.py 提供决策。
 """
 from __future__ import annotations
 

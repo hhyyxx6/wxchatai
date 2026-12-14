@@ -1,8 +1,27 @@
 # -*- coding: utf-8 -*-
-"""基于 JSON 文件的持久化：名单、设置、消息归档。
+"""持久化层：名单、设置、消息归档、人格库——四个 JSON 文件的唯一读写入口。
 
-- 原子写入（先写 .tmp 再 os.replace），避免进程中断导致文件损坏。
-- 线程锁保护并发访问（微信回调可能来自多个聊天线程）。
+**文件作用**
+引擎不自己碰文件，全部经过 Storage。落盘位置由 config.data_dir 决定：
+  roster.json     名单（谁能被监听、谁是主人/管理）
+  settings.json   运行时开关（RobotSettings）
+  archive.json    每人最近 N 条消息归档，供 /view 回看
+  personas.json   人格库（内置 5 个通用人格 + 用户自建人格）
+
+**可靠性设计**
+  · 原子写入：先写 <file>.tmp 再 os.replace，进程被 Ctrl+C / 断电打断也不会留下半个 JSON；
+  · PermissionError 重试：Windows 上杀毒或索引服务会短暂占用文件，最多重试 6 次；
+  · 线程锁：微信回调可能来自多个聊天线程，所有读写都在 `self._lock` 内完成。
+
+**人格库的「内置」判定（重要）**
+load() 会做两件事：补种缺失的内置人格、并**归一化 builtin 标记**——
+只有 personas.py 里 BUILTIN_PERSONAS 的 id 才算内置。数据文件里自带 `builtin: true`
+也会被改回 false，这样「真人契约型人格」永远是普通用户数据：可删、不随包发布、
+不会被误当成内置而删不掉。
+
+**与谁配合**
+  models 提供数据结构；personas 提供内置人格清单；
+  engine / commands / webui / memory 都通过本模块读写状态，是它们的共同底座。
 """
 from __future__ import annotations
 

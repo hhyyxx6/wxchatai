@@ -28,43 +28,79 @@
 | 本地控制台 | 名单 / 通讯录 / 机器人设置 / 记忆管理 / 大模型 / 实时日志 / 人格设定，单页切换 |
 | 多模型 | 兼容 OpenAI 接口（DeepSeek、第三方反代、本地网关），可在网页里填、探测、测试 |
 
-## 目录结构
+## 文件职责地图
 
-```
-butler/                        核心逻辑
-  models.py                    角色、联系人、消息、机器人设置
-  config.py                    EngineConfig / load_config
-  permissions.py               13 个动作与权限矩阵（SET_ROLE / SET_TARGET 仅主人）
-  storage.py                   JSON 原子写持久化（名单/设置/归档/人格库）
-  gateway.py                   微信网关（wechatauto）+ MockGateway
-  engine.py                    主控：角色解析 → 指令 → 归档 → 决策 → 回复/转发
-  commands.py                  /help /status /view /reply /memory 等 15 条指令
-  decision.py                  rule / llm / hybrid 三种决策 + severity 闸门
-  persona.py                   拟人化：拆气泡、去 AI 腔、打字延迟、概率不回
-  personas.py                  5 个内置通用人格（唯一随代码发布的人格清单）
-  agent.py                     AgentBrain：人设 + 记忆 + 上下文 → 大模型
-  memory.py                    短期/长期两层记忆与容量淘汰
-  llm.py                       OpenAI 兼容客户端（空正文自动加大预算重试）
-  webui.py                     本地网页控制台（单线程 HTTPServer + 单文件前端）
-  preflight.py                 真机联调自检
-  main.py                      build_engine / build_brain / run_demo / CLI
-scripts/
-  run_all.py                   Bot + 网页同进程（推荐）
-  run_webui.py                 只开网页
-  run_real.py                  复用 wxchatai-master 的模型配置
-  live_smoke.py                真机发一条联调消息
-  setup_env.ps1                建 venv 并装依赖（阿里云镜像，失败回退官方源）
-tests/                         unittest，全离线（MockGateway + FakeLLM）
-app_entry.py                   PyInstaller 打包入口
-launcher.py                    一键启动器
-WeChatButler.spec              PyInstaller 配置（onedir）
-install.iss                    安装包脚本（源码 + venv 版）
-install_standalone.iss         安装包脚本（PyInstaller 产物独立版）
-butler_config.example.json     配置模板（完整字段）
-butler_config.package.json     发布用干净配置（无 key / 无 owners / 无名单）
-```
+每个文件顶部都有一段 docstring / 注释说明「它为什么存在、和谁配合」。
+下表是同样的信息压成一张图，按**调用层次从下往上**排。
 
-> `prompts/` 与 `fewshot/` 是**可选的用户目录**，默认不存在：放进去才会被读取。`prompts/<昵称>.md` 可作为该人的额外人设，`fewshot/<昵称>.jsonl` 可放 few-shot 样例。
+### 核心包 `butler/`
+
+| 文件 | 层次 | 作用 |
+| --- | --- | --- |
+| `models.py` | 基础 | **数据结构的唯一定义处**：`Role` 四级角色、`ROLE_RANK`、`Person`、`IncomingMessage`、`StoredMessage`、`RobotSettings`。改字段名 = 改所有 JSON 格式 |
+| `config.py` | 基础 | 启动时从 `butler_config.json` 读的**静态**配置（`EngineConfig`）。与 `RobotSettings` 分工：这个改了要重启，那个改完立即生效 |
+| `permissions.py` | 基础 | **权限矩阵**：13 个 `Action` + 各自最低角色；`SET_ROLE` / `SET_TARGET` 仅主人，防止管理员自我加冕 |
+| `storage.py` | 基础 | 四个 JSON 的唯一读写入口（roster / settings / archive / personas）。原子写入 + `PermissionError` 重试 + 线程锁 |
+| `personas.py` | 基础 | 5 个内置通用人格；`is_builtin_persona()` 是「什么算内置」的**唯一权威**，真人契约人格永远非内置 |
+| `gateway.py` | 网关 | 唯一直接驱动微信的模块。`WechatautoGateway` 真实收发 / `MockGateway` 离线测试；UIA 有线程亲和性 |
+| `memory.py` | 记忆 | 每人三份文件的两层记忆（滚动上下文 / 待总结日志 / 长期片段），按 `0.6×重要度 − 0.4×小时数` 淘汰 |
+| `llm.py` | 智能 | OpenAI 兼容客户端 + `FakeLLM`。`openai` **延迟导入**，空正文自动放大预算重试 |
+| `persona.py` | 智能 | 拟人化：去 AI 腔、去句号、拆气泡、打字延迟、概率不回；`compose_system` 拼最终 prompt |
+| `decision.py` | 智能 | 回还是转：`rule`/`llm`/`hybrid` 三模式，`REPLY`/`FORWARD`/`BOTH`/`SILENT` 四结果，**severity < 3 禁止转发** |
+| `agent.py` | 智能 | `AgentBrain`：唯一同时接触记忆+人格+模型的模块。没模型时退化模板回复，绝不因模型挂了就不回 |
+| `commands.py` | 主控 | 微信指令解析 + 判权。15 条指令，越权统一回「没有权限」，异常包装不中断监听 |
+| `engine.py` | 主控 | **消息流水线**：角色解析 → 指令 → 归档 → 决策 → 回复/转发；本身不含业务细节 |
+| `webui.py` | 入口 | 本地网页控制台，25 个 `/api` 接口。单线程 HTTPServer（保证 UIA 线程亲和）+ 只听 127.0.0.1 + Host/Origin 校验挡 CSRF |
+| `preflight.py` | 入口 | 真机自检 6 项。`--probe-chats` / `--llm-ping` 有副作用（弹窗、花钱），默认关 |
+| `main.py` | 入口 | 装配线：`build_engine()` 工厂 + CLI（`--mock` / `--demo`） |
+| `__init__.py` | — | 公共 API 统一 re-export，外部只需 `from butler import ...` |
+
+### 启动脚本 `scripts/`
+
+| 文件 | 作用 | 什么时候用 |
+| --- | --- | --- |
+| `run_all.py` | **Bot + 网页同进程**，共用一个微信连接 | 日常推荐，唯一需要记住的一个 |
+| `run_webui.py` | 只开网页，连微信仅为读通讯录，不监听消息 | 刚装好、先配名单。**别和 `run_all.py` 同时开**（UIA 双开会抢窗口） |
+| `run_real.py` | 从相邻 `wxchatai-master/config.py` 借模型配置（不打印密钥） | 开发期不想把 key 写进配置。部署时借不到，走 `butler_config.json` |
+| `live_smoke.py` | 只向「自己」发一条测试消息 | 换机器/改网关后，先确认底层通不通，再开全量监听 |
+| `setup_env.ps1` | 建 Python 3.11 venv + 装依赖（阿里云镜像，失败回退官方源） | 新机器第一步 |
+
+### 测试 `tests/`（47 个用例，全离线）
+
+| 文件 | 守什么 |
+| --- | --- |
+| `test_engine.py` | 骨架：角色分流、权限、指令、归档、免打扰、总开关 |
+| `test_intelligent.py` | 智能层：记忆隔离与淘汰、决策四结果 + severity 闸门、去 AI 腔、降级不抛异常 |
+| `test_webui.py` | 真起 HTTP 服务打 25 个接口：**空 owners 被拒**、**旧主人降级**、**非本机来源 403**、内置人格不可删 |
+
+### 入口与打包
+
+| 文件 | 作用 |
+| --- | --- |
+| `启动管家.bat` | 源码版一键启动：找 Python → 建 venv → 装依赖 → 查端口 → 跑 `run_all.py`。面向普通用户 |
+| `Run_Butler.bat` | 开发者最小启动：只检查 `.venv` 后跑 `run_real.py`，不装环境、不开网页 |
+| `app_entry.py` | PyInstaller 入口。打包后以 **exe 所在目录**为工作目录，保证安装目录可写 |
+| `launcher.py` | 打包版一键启动器：端口已在监听就只开网页退出，避免双开微信驱动 |
+| `WeChatButler.spec` | PyInstaller onedir 配置，对 6 个动态导入包用 `collect_all` |
+| `install.iss` | 装「源码 + `.venv`」，适合会改代码的人 |
+| `install_standalone.iss` | 装「PyInstaller 产物」，适合普通用户。两者 `AppId` 不同，可并存 |
+
+### 配置与工程文件
+
+| 文件 | 作用 |
+| --- | --- |
+| `butler_config.example.json` | 配置模板，完整字段（含 `owner`/`initial_people`/`quiet_*` 等全部示例值），**无密钥** |
+| `butler_config.package.json` | 发布用干净配置：`api_key` 空、`owners` 空、名单空。`install.iss` 装的就是它 |
+| `butler_config.json` | **本机真实配置，绝不入库**（含 `api_key`、主人号、初始名单）。已在 `.gitignore` |
+| `requirements.txt` | 运行依赖及各自用途。**跑测试不需要这些** |
+| `.gitignore` | 安全底线：运行数据 / 真实配置 / 用户人设 / 构建产物。只放行 example 与 package 两个模板 |
+| `push_github.ps1` | 一键推 GitHub。注意 `gh`/`git` **不读 Windows 系统代理**，脚本会先设 `HTTPS_PROXY` |
+| `LICENSE` | MIT |
+| `app.ico` | 程序与安装包图标 |
+
+> `prompts/` 与 `fewshot/` 是**可选的用户目录**，默认不存在，放进去才会被读取：
+> `prompts/<昵称>.md` 作为该人的额外人设，`fewshot/<昵称>.jsonl` 放 few-shot 样例。
+> 两者可能含真实姓名与说话指纹，已在 `.gitignore` 里排除。
 
 ## 环境要求
 

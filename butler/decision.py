@@ -1,17 +1,29 @@
 # -*- coding: utf-8 -*-
-"""决策模块：根据对方消息决定"机器人直接代理回复"还是"转发到主人其他号"。
+"""决策模块：这条消息该「机器人替主人回」，还是「转给主人自己处理」。
 
-提供三种模式（config.decision_mode）：
-  · rule    规则决策（默认，确定性、零成本、可离线测试）
-  · llm     交给大模型判断（更灵活，消耗 token）
-  · hybrid  先用规则；规则拿不准（既非敏感也非问句）时再问大模型，失败回退规则
+**文件作用**
+这是本项目的核心分歧点——它决定了机器人是"替你聊"还是"替你看着"。
+每次收到指定人的消息，先过这里拿一个决策，engine 再照决策执行。
 
-决策结果：
-  REPLY  机器人代理回复
-  FORWARD 转发到主人其他号（不自动回复，交给主人处理）
-  BOTH   既回复又转发
-  SILENT 不动作（仅归档）
-所有决策都会参考机器人当前能力开关（settings.auto_reply / auto_forward）。
+**三种模式**（由 config.decision_mode 选）
+  rule     纯关键词规则：确定、零成本、可离线测试（DEFAULT_FORWARD_KEYWORDS 命中即敏感）
+  llm      交给大模型判断：读语义，更灵活，消耗 token
+  hybrid   先用规则；规则拿不准（既非敏感、也非明确问句）时才问大模型，失败回退规则
+
+**四种结果**
+  REPLY    机器人代理回复
+  FORWARD  转发给主人其他号，不自动回复（交给主人处理）
+  BOTH     既回复又转发
+  SILENT   不动，仅归档
+
+**severity 闸门（关键安全设计）**
+llm 模式下模型返回 `{"severity": 0-5, "action": ..., "reason": ...}`。
+**severity < 3 时，FORWARD / BOTH 一律降级为 REPLY**——即"不够严重的事不许打扰主人"。
+这是"只把真正重要的事转达"这条产品承诺在代码里的落点。
+
+**与谁配合**
+  agent.AgentBrain.decide 转调本模块；engine.handle_incoming 按结果分支；
+  所有决策还会再看 settings.auto_reply / auto_forward 能力开关，关了就降级或静默。
 """
 from __future__ import annotations
 

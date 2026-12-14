@@ -1,4 +1,28 @@
-# wxchat butler runtime deps (WeChat IO via wechatauto-replica; Python 3.11)
+# ============================================================================
+#  requirements.txt —— 真实运行所需的全部 Python 依赖（Python 3.11）
+#
+#  装法（推荐用脚本，会自动建 venv + 走国内镜像）：
+#      powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
+#  手动装：
+#      .venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+#  为什么锁定 3.11：微信 UIA 驱动链（uiautomation / comtypes / winrt）在 3.11 上
+#  最稳，3.12+ 部分轮子还没跟上。
+#
+#  各依赖的用途：
+#    wechatauto-replica  微信 4.x 的 UIA 自动化驱动 —— 收发消息、读通讯录、开关聊天窗口。
+#                        这是唯一的"必需且无可替代"的依赖，整个项目靠它落地。
+#    openai~=1.61.0      OpenAI 兼容客户端。DeepSeek / 硅基流动 / 第三方反代都走这套接口，
+#                        换服务商只改 base_url + model，不用换代码。锁 1.61 是为了
+#                        避开后续版本对 chat.completions 参数的破坏性调整。
+#    pyautogui           鼠标键盘模拟，配合驱动做窗口焦点与兜底点击。
+#    psutil              查微信进程是否存在、是否在运行（preflight 自检用，也用于
+#                        异常时判断微信是不是崩了）。
+#    filelock            跨进程文件锁，防止两个实例同时写 butler_data 下的 JSON。
+#
+#  注意：单元测试**不需要**这些依赖。测试全程用 MockGateway + FakeLLM，
+#       在没装 wechatauto 的机器上也能跑完 47 个用例。
+# ============================================================================
 wechatauto-replica
 openai~=1.61.0
 pyautogui

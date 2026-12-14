@@ -1,5 +1,26 @@
 # -*- coding: utf-8 -*-
-"""WebUI 接口测试（Mock 网关 + 本地 HTTP 服务器）。"""
+"""网页接口测试：起一个真的本地 HTTP 服务，用真请求打 25 个 /api 接口。
+
+**文件作用**
+webui.py 是"能改主人号、能看所有人聊天"的面板，权限一旦写漏就是安全事故。
+这里不 mock 请求，而是**真的起服务、真的发 HTTP**，验证接口层的行为。
+
+**覆盖内容**
+  · 名单增删改查、批量加入的 added/skipped 计数；
+  · 角色变更与越权拦截；
+  · **owners 两条硬约束**：空列表被拒（否则没人能改转发目标/调角色）、
+    被撤销的主人自动降级为 admin（否则旧主人会留着 OWNER 权限）；
+  · **来源校验**：非本机 Origin/Host 一律 403（挡 DNS rebinding 与 CSRF）；
+  · 人格库：内置 5 个不可删、真人契约人格不被当内置（可删）；
+  · 记忆、设置、日志、心跳等辅助接口。
+
+**怎么隔离**
+每个用例 mkdtemp 一个独立数据目录 + 随机端口起服务，用完关掉，互不影响、不碰真实微信。
+
+**与谁配合**
+  test_engine.py（引擎骨架）、test_intelligent.py（智能层）——合计 47 个用例，
+  跑法：`.venv\\Scripts\\python.exe -m unittest discover -s tests`
+"""
 import json
 import os
 import tempfile

@@ -1,28 +1,40 @@
 # -*- coding: utf-8 -*-
-"""指令解析与路由。
+"""微信指令：解析 /xxx 文本、做权限校验、调用对应处理函数并返回回复文本。
 
-指令只对 OWNER / ADMIN 开放（普通指定人的消息一律走"归档 + 自动转发/回复"，不会被当指令）。
-每条指令声明其所属 Action，路由时统一做权限校验，越权直接拒绝。
+**文件作用**
+给主人和管员一个"不开电脑也能管机器人"的入口——直接在微信里发 /view、/forward 等。
+每条指令都声明自己属于哪个 permissions.Action，路由时统一判权，越权统一回
+「你没有执行该指令的权限。」，处理函数抛异常则包成「指令执行失败：…」返回，不中断监听。
 
-指令一览（默认前缀 "/"，可在配置文件改）：
+**与 engine 的分工**
+engine 只负责判断"这条是不是指令、该不该进路由"，具体解析与执行都在这里。
+指令只对 OWNER / ADMIN 开放；普通指定人发以 / 开头的话也只会被当成普通消息归档。
+
+**指令一览**（默认前缀 "/"，可改 command_prefix；括号内为中文别名）
   通用
-    /help                       查看可用指令
-    /status                     查看机器人状态与设置
-    /list                       查看名单
+    /help   (帮助)              查看可用指令
+    /status (状态)              查看机器人状态与当前设置
+    /list   (名单)              查看名单及角色
     /ping                       连通性测试
   消息查看与回复/转发
-    /view  <昵称> [条数]         查看某指定人最近消息（默认 settings.max_view 条）
-    /reply <昵称> <内容>         以机器人身份向该指定人回复
-    /forward <昵称> [条数]       把该指定人最近消息转发到主人其他号
+    /view    (查看) <昵称> [条数]     看某指定人最近消息，默认 settings.max_view 条
+    /reply   (回复) <昵称> <内容>     以机器人身份向该指定人回话
+    /forward (转发) <昵称> [条数]     把该人最近消息转发到主人其他号
   机器人设置
     /autoreply on|off           自动回复开关
     /autoforward on|off         自动转发开关
-    /target add <账号> | del <账号> | list   维护转发目标（仅主人）
-    /set <键> <值>               修改 reply_template / forward_header / quiet_start / quiet_end
+    /target add|del <账号> | list    维护转发目标（仅主人，Action.SET_TARGET）
+    /set <键> <值>              改 reply_template / forward_header / quiet_start / quiet_end
   名单管理
-    /add <昵称> [normal|admin]   添加指定人（升为 admin 仅主人）
-    /del <昵称>                  删除指定人
-    /role <昵称> normal|admin    调整角色（仅主人）
+    /add <昵称> [normal|admin]  添加指定人（升为 admin 仅主人）
+    /del <昵称>                 删除指定人
+    /role <昵称> normal|admin   调整角色（仅主人，Action.SET_ROLE）
+  记忆管理（Action.VIEW_MEMORY，管理及以上）
+    /memory (记忆) list | view <昵称> | search <词> | clear <昵称> | add <昵称> <内容>
+
+**与谁配合**
+  permissions.can 判权；storage 读写名单与设置；memory 处理 /memory；
+  engine 负责把返回的字符串真正发回微信会话。
 """
 from __future__ import annotations
 

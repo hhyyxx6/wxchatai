@@ -1,9 +1,19 @@
 # -*- coding: utf-8 -*-
-"""仅启动本地网页控制台（连接微信用于读取通讯录，但不启动消息监听）。
+"""只启动本地网页控制台（**不开消息监听**）：适合先调名单、暂不跑收发。
 
-适合：只调整名单/设置，暂不跑收发。若 Bot 已在运行，请改用 scripts/run_all.py（避免双开微信驱动）。
-用法：
+**文件作用**
+新装好、名单还没配的时候用。它连微信只为了**读通讯录**（列会话、搜联系人），
+不注册消息回调，所以不会替你回任何人。
+
+**⚠ 官方提醒：别和 run_all.py 同时开**
+网页本身没问题，问题是两边都会连微信驱动。Bot 已在跑时请直接用 run_all.py 的网页
+（同一个 8123），不要另起本脚本，否则 UIA 双开会抢窗口、漏消息。
+
+**用法**
     .venv\\Scripts\\python.exe scripts\\run_webui.py --config butler_config.json --port 8123
+
+**与谁配合**
+  butler.webui.serve；与 run_all.py 共用同一套网页界面，只是不挂 engine.start()。
 """
 from __future__ import annotations
 

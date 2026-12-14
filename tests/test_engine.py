@@ -1,5 +1,26 @@
 # -*- coding: utf-8 -*-
-"""管家框架单元测试（使用 MockGateway，不依赖微信）。"""
+"""引擎骨架测试：消息分流、权限、指令、归档、免打扰（MockGateway，不依赖微信）。
+
+**文件作用**
+守住 engine.py 的骨架逻辑——**谁的消息走哪条路**。这一层没有被覆盖的话，
+一次"角色判错"的改动就可能让陌生人被当主人、或者指令发给普通人，线上极难发现。
+
+**覆盖内容**
+  · 角色解析：OWNER / ADMIN / NORMAL / UNKNOWN 各走各的分支；
+  · 陌生人消息被忽略、不进归档；
+  · 指定人普通消息会归档，/view 能看回来；
+  · 指令路径：/help、/status、/ping 等，以及越权指令被拒（admin 发 /role 要被挡）；
+  · 免打扰时段内不自动回复/转发，但指令仍可用；
+  · bot_enabled 总开关关闭时全部丢弃。
+
+**怎么隔离**
+所有用例用 MockGateway + 临时目录（tempfile），每个用例独立数据目录，互不污染，
+也不碰真实微信与网络，所以能在任何机器上秒跑。
+
+**与谁配合**
+  tests/test_intelligent.py 测智能层（记忆/决策/拟人），tests/test_webui.py 测网页接口，
+  三者合起来是全部 47 个测试。跑法：`.venv\\Scripts\\python.exe -m unittest discover -s tests`
+"""
 import os
 import tempfile
 import unittest

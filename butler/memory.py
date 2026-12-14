@@ -1,20 +1,30 @@
 # -*- coding: utf-8 -*-
-"""记忆模块。
+"""记忆模块：每个联系人一套「短期上下文 + 待总结日志 + 长期记忆片段」的两层记忆。
 
-思路借鉴 wxchatai-master/bot.py 的记忆管理（_log_memory / summarize_and_save /
-manage_memory_capacity），并重构为独立、可测试的组件：
+**文件作用**
+让机器人真的"记得住"对方：不是把全部聊天塞进 prompt（很快撑爆），而是近的原文、远的摘要。
+每个联系人在 memory_dir 下拥有 3 个文件，互不串味：
 
-分两层：
-  · 短期记忆（short-term）：每个联系人最近 N 轮对话，直接作为模型上下文；
-  · 长期记忆（long-term）：把累计对话定期交给大模型压缩成"记忆片段"（含重要度+摘要），
-    按"重要度 vs 时间"评分做容量淘汰（0.6*重要度 - 0.4*时效）。
+  <安全名>_context.json   短期记忆：最近 N 轮对话，直接当模型上下文
+  <安全名>_log.jsonl      待总结日志：还没被压缩的原始对话，总结后清空
+  <安全名>.md             长期记忆：markdown 记忆片段，每块带 `## 记忆片段 [时间]` +
+                          `**重要度**` + `**摘要**`
 
-目录结构（memory_dir/）：
-  <安全名>_context.json   短期上下文（滚动）
-  <安全名>_log.jsonl      待总结的原始对话日志（总结后清空）
-  <安全名>.md             长期记忆片段（markdown）
+**容量淘汰**
+长期记忆不是无限增长的。块数超过上限（默认 300）时按 `0.6 × 重要度 − 0.4 × 小时数`
+打分，分低的先丢——即「既重要又新鲜」的留下，「不重要又陈旧」的淘汰。
 
-本模块不依赖网络与微信；总结动作由 AgentBrain 调用大模型后注入，保证可离线测试。
+**为什么分两层**
+  · 短期保证多轮对话的连贯（「他刚才说的那个」能指代得上）；
+  · 长期保证跨天不失忆（几天后再聊还记得他的工作、称呼、忌讳）。
+
+**本模块不联网**
+总结动作由 agent.AgentBrain 调大模型后注入结果，这里只管存取与淘汰，所以能离线单测。
+
+**与谁配合**
+  agent.py 调 get_context / pending_log / add_memory_block / should_summarize；
+  webui.py 的 /api/memory* 用 people_with_memory / stats / search / clear 做管理页；
+  commands.py 的 /memory 指令让管理员在微信里直接查改。
 """
 from __future__ import annotations
 

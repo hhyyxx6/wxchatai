@@ -1,15 +1,23 @@
 # -*- coding: utf-8 -*-
-"""真实微信联调自检（preflight）。
+"""真实运行前的自检（preflight）：一次性把「跑不起来」的原因指出来。
 
-逐项检查真实运行所需条件，输出清晰报告，便于在目标机器上定位问题：
-  1. Python 版本（建议 3.11）
-  2. 依赖是否可导入（wechatauto / openai / psutil）
-  3. 微信客户端是否在运行（进程 + 主窗口）
-  4. 能否连接微信、读取机器人昵称（WeChat()）
-  5. 名单中的会话是否可打开（ChatWith，可选 --probe-chats）
-  6. 大模型配置是否就绪（可选 --llm-ping 真实探活）
+**文件作用**
+真机联调最费时的不是写代码，是搞不清卡在哪一步：微信没登、依赖没装、
+UIA 权限不够、模型 key 没填……本模块按顺序逐项探测并打印明确结论，
+避免用户对着一个空控制台猜。
 
-用法：
+**检查项**
+  1. Python 版本（3.11 为佳）
+  2. 依赖能否导入：wechatauto / openai / psutil 等
+  3. 微信客户端是否在运行（进程 + 主窗口存在）
+  4. 能否连接微信、读到机器人昵称（WeChat().nickname）
+  5. 名单中的会话能否逐个打开（--probe-chats 才做，会真的点开聊天窗口）
+  6. 大模型是否可用（--llm-ping 才做，会真的发一次请求消耗额度）
+
+**为什么后两项要开关控制**
+它们有副作用：会弹窗、会花钱。默认只做无副作用的检查，用户显式要求时才深探。
+
+**用法**
     python -m butler.preflight --config butler_config.json
     python -m butler.preflight --config butler_config.json --probe-chats
     python -m butler.preflight --config butler_config.json --llm-ping

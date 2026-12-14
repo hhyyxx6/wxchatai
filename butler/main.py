@@ -1,15 +1,28 @@
 # -*- coding: utf-8 -*-
-"""管家框架启动入口。
+"""启动入口：解析命令行参数，选网关与模型，组装出引擎并跑起来。
 
-用法：
-    # 真实运行（需已登录微信、已安装 wechatauto；推荐用 scripts/run_real.py 以便自动复用 DeepSeek 配置）
-    python -m butler.main --config butler_config.json
+**文件作用**
+项目的「装配线」。真正把各个零件拼成一个能跑的机器人：
+config 读配置 → 选 gateway（真实微信 / Mock）→ 选 LLM（真实 / Fake）
+→ 建 Storage / MemoryStore / AgentBrain / DecisionEngine → 塞进 ButlerEngine。
 
-    # 本地演示（Mock 网关 + 假模型，不连微信、不联网，展示 记忆/决策/拟人回复 全流程）
-    python -m butler.main --config butler_config.json --mock --demo
+**包含内容**
+  build_engine(cfg, use_mock)      工厂函数，返回 (engine, gateway, storage)；
+                                   app_entry.py 和 webui 也复用它，避免各处重复装配
+  main(argv)                       命令行主入口
+  --demo                           本地演示：Mock 网关 + FakeLLM + 内置示例对话，
+                                   不连微信不联网，把「记忆 → 决策 → 拟人回复」全流程
+                                   跑一遍，方便第一次跑起来就看到效果
+  --mock                           用假网关（仍可用真模型）
+  --config / --log-level           指定配置文件与日志级别
 
-    # 指定日志级别
-    python -m butler.main --config butler_config.json --log-level DEBUG
+**为什么要有 build_engine 这个工厂**
+真实启动（app_entry）、网页控制台（scripts/run_webui.py）、演示（--demo）都需要同一套
+装配逻辑，但参数不同。收在一个函数里，三处行为就不会跑偏。
+
+**用法**
+    python -m butler.main --config butler_config.json          # 真实运行
+    python -m butler.main --config butler_config.json --mock --demo   # 离线演示
 """
 from __future__ import annotations
 

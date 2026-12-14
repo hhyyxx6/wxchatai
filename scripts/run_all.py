@@ -1,11 +1,25 @@
 # -*- coding: utf-8 -*-
-"""一体化启动：Bot（实时收发）+ 本地网页控制台，同一进程内共享一个微信连接。
+"""一体化启动（**日常推荐就用这个**）：Bot 实时收发 + 本地网页控制台，同一进程共享一个微信连接。
 
-用法（在 wxchat 目录、已 setup_env）：
+**文件作用**
+四个启动脚本里最完整的一个，也是 `启动管家.bat` 和打包版 launcher 最终拉起的那个。
+
+**为什么要"同一进程"**
+wechatauto 基于 UIA，对线程和窗口有独占性。如果 Bot 一个进程、网页一个进程，
+两边都要连微信 → 双开驱动、互相抢聊天窗口，表现为消息漏收或乱回。
+放同一进程里共用一个网关，网页点"回复"和后台自动回复走的是同一条连接。
+
+**做三件事**
+  1. 读配置、build_engine 装真实网关并 engine.start()；
+  2. 起 webui.serve(host=127.0.0.1, port=--port, open_browser=True)；
+  3. 捕获 Ctrl+C，先停引擎再关服务，保证 JSON 落盘完整、微信连接正常断开。
+
+**用法**
     .venv\\Scripts\\python.exe scripts\\run_all.py --config butler_config.json --port 8123
+    启动后浏览器打开 http://127.0.0.1:8123 管理名单/设置，Bot 同时在后台收发。
 
-启动后浏览器打开 http://127.0.0.1:8123 管理名单/设置；Bot 同时在后台收发。
-按 Ctrl+C 退出。
+**与谁配合**
+  butler.main.build_engine + butler.webui；被 启动管家.bat 和 launcher.py 调用。
 """
 from __future__ import annotations
 

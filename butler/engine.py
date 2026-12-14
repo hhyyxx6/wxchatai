@@ -1,18 +1,31 @@
 # -*- coding: utf-8 -*-
-"""管家引擎：把网关、存储、权限、指令路由串起来的主控。
+"""管家引擎：主控。把网关、存储、权限、指令路由、智能体串成一条消息流水线。
 
-消息处理流程（handle_incoming）：
-  1. 根据发送者解析角色（OWNER / ADMIN / NORMAL / UNKNOWN）。
-  2. UNKNOWN -> 忽略。
-  3. OWNER / ADMIN 且以指令前缀开头 -> 走指令路由，并把结果回给该会话。
-  4. 指定人（NORMAL / ADMIN）的普通消息：
-        a. 归档（供 /view 查看）；
-        b. 若开启自动转发且非免打扰 -> 转发给主人其他号；
-        c. 若开启自动回复且非免打扰 -> 生成回复并发回。
-  指令任何时候都可用（不受免打扰影响）。
+**文件作用**
+项目的中枢。所有进来的微信消息都先进 handle_incoming()，由它按角色和内容分流。
+它本身不含业务细节——判权交给 permissions、存盘交给 storage、决策交给 agent/decision、
+拟人化交给 persona，自己只负责"按正确顺序调正确的模块"。
 
-通过替换 gateway（WechatautoGateway / MockGateway）即可在真实微信与测试环境间切换；
-通过注入 reply_provider 即可把自动回复替换成大模型（如 DeepSeek）。
+**消息处理流程（handle_incoming）**
+  1. 按发送者解析角色（OWNER / ADMIN / NORMAL / UNKNOWN）；
+  2. bot_enabled 总开关关闭 → 全部丢弃（连归档都不做）；
+  3. UNKNOWN（不在名单）→ 忽略；
+  4. OWNER / ADMIN 且以指令前缀开头 → 走指令路由，把结果回给该会话；
+  5. 指定人（NORMAL / ADMIN）的普通消息：
+       a. 归档（供 /view 回看）；
+       b. 决策 → FORWARD/BOTH 且非免打扰 → 转发给主人其他号（排除消息来源会话，避免回环）；
+       c. 决策 → REPLY/BOTH 且非免打扰 → 生成回复 + 拟人化发送 + 记录助手侧记忆。
+  指令任何时候都可用，不受免打扰影响。
+
+**容错**
+决策阶段抛异常时回退为 REPLY + "决策异常回退"，不让单条消息的异常打断整个监听循环。
+
+**免打扰**
+in_quiet_hours() 判断当前是否在 quiet_start–quiet_end 之间；两者相等表示不静音。
+
+**与谁配合**
+  gateway 收发、storage 落盘、commands 处理指令、agent 生成回复、
+  decision 决定动作、persona 控制节奏；webui 持有 engine 实例对外提供网页接口。
 """
 from __future__ import annotations
 

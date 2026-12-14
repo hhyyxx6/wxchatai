@@ -1,12 +1,26 @@
 # -*- coding: utf-8 -*-
-"""权限矩阵：定义每个动作所需的最低角色，以及仅主人可执行的动作。
+"""权限矩阵：把「谁能干什么」集中成一张表，全项目只在这里判权。
 
-设计要点：
-- 角色优先级 OWNER > ADMIN > NORMAL > UNKNOWN。
-- ADMIN 是"指定人中的最高权限"，可管理机器人设置（开关、转发、增删普通指定人、查看/回复/转发）。
-- 两类动作仅限 OWNER，防止管理员越权把别人提成管理员、或改主人自己的转发账号：
-    * SET_ROLE  调整他人角色（含升为 admin）
-    * SET_TARGET 维护转发目标（即主人其他号）
+**文件作用**
+不在各处散写 `if role == "owner"`。这里声明 13 个 Action 各自需要的最低角色，
+所有入口（commands.py 的指令路由、webui.py 的网页接口）都调 `can()` 做同一套判断。
+
+**分级规则**
+  角色优先级 OWNER > ADMIN > NORMAL > UNKNOWN（数值来自 models.ROLE_RANK）
+  ACTION_MIN_ROLE  13 个动作的默认门槛都是 ADMIN——即「指定人」默认只能被看/被回/被转发，
+                   管理动作只给管理员及以上
+  OWNER_ONLY       仅主人可做的两个动作，防止管理员自我加冕：
+      · SET_ROLE    调整他人角色（含把别人升成 admin）
+      · SET_TARGET  维护转发目标（主人自己的其他号）
+  `can(role, action)` = role 的数值 ≥ 该 action 的最低要求；OWNER_ONLY 直接要求 OWNER。
+
+**为什么管理员权限要卡在 SET_ROLE 上**
+否则一个 admin 就能把自己提成 owner，或者把同伙提成 admin，分级形同虚设。
+
+**与谁配合**
+  models.Role / ROLE_RANK 提供取值；
+  commands.py 每条 Command 声明自己属于哪个 Action，路由时统一校验；
+  webui.py 的 owners 相关接口另有「仅本机 + 至少保留一个主人」的额外约束（见 webui._save_owners）。
 """
 from __future__ import annotations
 

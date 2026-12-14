@@ -1,7 +1,25 @@
 # -*- coding: utf-8 -*-
-"""核心数据模型：角色、联系人、消息、机器人设置。
+"""核心数据模型：角色、联系人、消息、机器人设置（全项目唯一的数据结构定义处）。
 
-整个管家框架围绕这些结构化对象展开，便于持久化与权限判断。
+**文件作用**
+整个管家只有 4 种需要落盘/传递的数据，全部在这里定义成 dataclass，其它模块只 import、
+不各自造结构。好处是两处天然一致：
+  · 持久化——`to_dict()` / `from_dict()` 决定了 roster.json、settings.json、archive.json 的字段；
+  · 权限——`Role` 与 `ROLE_RANK` 是 permissions.py 权限矩阵的唯一取值来源。
+
+**包含内容**
+  Role          4 级角色枚举：OWNER 主人 / ADMIN 管理 / NORMAL 普通 / UNKNOWN 陌生人
+  ROLE_RANK     角色 → 数值优先级（UNKNOWN 0 < NORMAL 1 < ADMIN 2 < OWNER 3），
+                权限比较只比数值，不写 if-else 链
+  Person        名单里的一个人：name（微信昵称，唯一标识）+ role + remark（备注）+ persona（人格 id）
+  IncomingMessage  网关回调进来的原始消息（sender / content / is_group / chat_name / ts）
+  StoredMessage    归档进 archive.json 的消息（多一个方向字段，用于 /view 展示）
+  RobotSettings    可在网页/指令里随时改的运行时开关（自动回复、转发目标、免打扰、
+                   气泡字数、打字速度、跳过概率、记忆上限等）
+
+**与谁配合**
+  storage.py 用它们读写 JSON；permissions.py 用 Role 判权；engine.py 用它们做消息流转。
+  改这里的字段名 = 改所有 JSON 的格式，属于破坏性变更，要同步 storage 的读写与网页前端。
 """
 from __future__ import annotations
 

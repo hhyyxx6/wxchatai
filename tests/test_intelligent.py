@@ -1,5 +1,25 @@
 # -*- coding: utf-8 -*-
-"""智能模块测试：记忆 / 拟人 / 决策 / 智能体引擎分支。全部离线（FakeLLM + MockGateway）。"""
+"""智能层测试：记忆两层的读写与淘汰、决策四种结果、拟人化清洗、AgentBrain 全链路。
+
+**文件作用**
+智能层是本项目最容易"看起来正常但其实坏了"的部分——记忆串味、决策错判、
+模型输出带着 "作为 AI，我……" 发出去，这些都不会抛异常，只会悄悄变差。
+所以这一层的用例写得最细。
+
+**覆盖内容**
+  · MemoryStore：短期上下文滚动、日志累积、长期记忆块写入、按
+    `0.6×重要度 − 0.4×时效` 的容量淘汰、多人之间互相隔离不串；
+  · DecisionEngine：rule / llm / hybrid 三种模式，REPLY / FORWARD / BOTH / SILENT 四种结果，
+    以及 **severity < 3 时 FORWARD 被降级为 REPLY** 这条闸门；
+  · persona：去 AI 腔、去句号、分气泡、字数上限、按概率静默；
+  · AgentBrain：没大模型时退化模板、有 FakeLLM 时正常生成、失败时降级不抛异常。
+
+**怎么隔离**
+FakeLLM 返回固定 JSON，MockGateway 不出网，全部离线可复现。
+
+**与谁配合**
+  test_engine.py（骨架）、test_webui.py（接口）——合计 47 个用例。
+"""
 import os
 import tempfile
 import unittest

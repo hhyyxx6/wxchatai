@@ -1,11 +1,27 @@
 # -*- coding: utf-8 -*-
-"""大模型客户端（OpenAI 兼容）。
+"""大模型客户端：一个 OpenAI 兼容的最小封装，外加两个专用提问函数。
 
-默认复用 wxchatai-master 的 DeepSeek 配置（openai 客户端 + base_url）。
-由于 DeepSeek / 硅基流动 / 第三方反代都提供 OpenAI 兼容接口，只需改 base_url 与 model 即可。
+**文件作用**
+项目只要求模型提供 OpenAI 兼容接口（/chat/completions），所以 DeepSeek 官方、
+硅基流动、第三方反代、本地网关都能用，换服务商只改 base_url + model + api_key。
 
-本模块对 openai 采用**延迟导入**：没有安装依赖时也能被 import（仅在实际调用时报错），
-便于在无网络/无依赖环境下跑 Mock 测试。
+**包含内容**
+  BaseLLM       抽象接口（chat / summarize / score_importance），便于测试替换
+  FakeLLM       离线假模型：按关键词返回固定 JSON，测试不联网
+  LLMClient     真实客户端：包 openai.OpenAI，负责重试与解析
+  SUMMARY_SYSTEM_PROMPT  长期记忆压缩用的系统提示词（要求只陈述客观事实）
+  summarize()           把一段聊天记录压成摘要 + 重要度评分
+  score_importance()    单独给一段内容打 0–5 分，决定记忆是否值得长期保留
+
+**两个关键细节**
+  · **延迟导入** openai：模块顶层不 import，只有真正发请求时才导入。
+    这样没装依赖、没网络的环境也能 import 全项目、跑 Mock 测试。
+  · **空正文自动重试**：部分反代/推理模型会先返回空 content，此时按
+    `min(4096, max(max_tokens*3, 1024))` 放大预算重发一次，避免"模型明明在却不说话"。
+
+**与谁配合**
+  agent.py 用它做回复与总结；decision.py（llm/hybrid 模式）用它判严重度；
+  webui.py 的 /api/llm 系列负责填参数、探模型、连通性测试。
 """
 from __future__ import annotations
 

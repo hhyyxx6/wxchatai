@@ -1,13 +1,28 @@
 # -*- coding: utf-8 -*-
-"""拟人对话模块（humanize）。
+"""拟人化模块：让模型的输出像"人在发微信"，而不是一段 AI 文本。
 
-改编自 wxchatai-master/persona_runtime.py（原作者 umaru，GPL-3.0），做了裁剪与适配，
-保留其核心思路：
-  1. 人设 = 行为契约，组装时只取规则；
-  2. 记忆与人设分离，避免稀释人格；
+**文件作用**
+模型天然爱写长段落、爱列点、爱解释、爱用句号和表情。人发微信正好相反：
+短、碎、没标点、偶尔不回。本模块就是这层"去 AI 腔"的过滤器，纯字符串处理、不联网。
+
+**包含内容**
+  humanize_reply()       主处理链：去 markdown → 去 AI 腔套话 → 去句末句号 → 拆气泡
+  bubble_delays()        按每个气泡的字数算打字延迟（模拟真人边打边发）
+  should_stay_silent()   按 reply_skip_prob 概率性地"故意不回"（真人不会条条秒回）
+  compose_system()       把人格契约 + 记忆 + 当前时间拼成最终 system prompt
+  load_persona()         三级兜底取人格：已分配人格 → prompts/<昵称>.md → 内置默认
+  _clean_bubble / _AI_TELLS / _WRITTEN_TELLS / _OPENER_STRIP
+                         具体的清洗词表与规则（"作为AI""希望对你有帮助"这类要删）
+
+**核心思路**（沿用开源拟人方案 umaru/persona_runtime 的做法并裁剪适配）
+  1. 人设 = 行为契约，组装时只取其中的规则；
+  2. 记忆与人设分离，避免长记忆把人格稀释掉；
   3. 输出格式硬约束：分气泡、限字数、去 markdown、去句号、去 AI 腔；
   4. 真实感来自节奏：打字延迟、连发、偶尔不回。
-本模块不依赖微信、不依赖网络，可单独测试。
+
+**与谁配合**
+  agent.py 调 compose_system / load_persona 组装 prompt，调 humanize_reply 后处理；
+  engine.py 调 bubble_delays / should_stay_silent 控制发送节奏。
 """
 from __future__ import annotations
 

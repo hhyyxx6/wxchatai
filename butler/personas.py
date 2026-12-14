@@ -1,19 +1,26 @@
 # -*- coding: utf-8 -*-
-"""人格预设库。
+"""人格预设库：内置「行为契约」提示词，以及「什么算内置」的唯一定义处。
 
-每个人格 = 一段"行为契约"提示词，决定 AI 对某人的说话风格、性格与边界。
+**文件作用**
+人格 = 一段行为契约提示词，决定 AI 对某个人的说话风格、性格与边界。
+本文件只放 5 个通用预设（steward 沉稳管家 / warm 温柔体贴 / pro 专业干练 /
+humor 幽默风趣 / brief 高冷简短），它们是唯一随代码和安装包发布的 persona。
 
 **分层约定（重要）**
-- 本文件里的 BUILTIN_PERSONAS 是**唯一随代码发布的内置人格**，全部为通用预设，
-  不含任何真实姓名、学校、城市、电话、住址等个人可识别信息。
-- 涉及具体真人的"契约型"人格（例如从真实聊天记录里提炼的说话指纹）属于**用户本地数据**，
-  只能保存在数据目录的 personas.json 里，`builtin` 必须为 false：
-  不进代码、不进安装包、可被用户在网页上删除。
-- 人格 id 是否内置，以本文件的键为准（见 is_builtin_persona / Storage.load 的归一化）；
-  任何外部数据都不能把自己标成 builtin 来锁死自己。
+- 本文件 BUILTIN_PERSONAS 的键 = 内置人格的**唯一权威**。`is_builtin_persona()` 只认这里的键。
+- 涉及具体真人的"契约型"人格（比如从真实聊天里提炼的说话指纹）属于**用户本地数据**，
+  只存在数据目录的 personas.json 里，`builtin` 必须为 false：不进代码、不进安装包、
+  可被用户在网页上随时删除。
+- 任何外部数据都不能把自己标成 `builtin: true` 来锁死自己——
+  storage.Storage.load() 会按本文件的键归一化，把不认识的 id 一律改成非内置。
 
-- Person.persona 存人格 id（空 = 用默认内置人格）。
-- AgentBrain 在组装 system 时，优先取"该监听对象被分配的人格"提示词。
+**怎么用上某个人格**
+  roster.json 里 Person.persona 存人格 id（空 = 默认内置 steward）；
+  agent.AgentBrain 组装 system prompt 时，优先取"该监听对象被分配的人格"完整提示词。
+
+**与谁配合**
+  storage.py 负责持久化与归一化；agent.py 负责取用；
+  webui.py 的 /api/personas 系列接口做增删改（内置的不可删）。
 """
 
 BUILTIN_PERSONAS = {

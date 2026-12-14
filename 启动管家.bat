@@ -1,4 +1,27 @@
 @echo off
+REM ============================================================================
+REM  启动管家.bat  —— 源码版「一键启动」（面向普通用户，Bot + 网页一起起）
+REM
+REM  文件作用：第一次用这个项目时双击它就够了。它会自己把环境备齐，不需要先懂 Python。
+REM            打包成 exe 的用户不用这个，那个走 launcher.py。
+REM
+REM  它按顺序做 7 件事（每一步都在兜一种常见错）：
+REM    1. 找 Python：优先 py -3.11，退到 python；都找不到就明确提示去装 3.11。
+REM    2. 建 .venv：不存在才建，已存在直接复用（不会每次重装）。
+REM    3. 装依赖：先走阿里云镜像（国内快），失败自动回退官方源。
+REM    4. 补装检测：import wechatauto, openai 探一下，缺了就再装一次。
+REM    5. 设环境变量：PYTHONUTF8 / PYTHONIOENCODING / WECHATAUTO_RHYTHM=off
+REM       （关掉底层自带节奏，避免和本项目的拟人节奏打架）。
+REM    6. 端口检查：8123 已在监听说明管家已开跑，只打开网页不再启第二个（防 UIA 双开）。
+REM    7. 启动：run_all.py --config butler_config.json --port 8123
+REM       —— Bot 实时收发 + 本地网页面板，两者共用一个微信连接。
+REM
+REM  自检开关：设 BUTLER_DRYRUN=1 只验证环境、不启动。
+REM  退出方式：在这个窗口按 Ctrl+C。
+REM
+REM  和 Run_Butler.bat 的区别：那个只跑 Bot、面向开发者、不做环境准备；
+REM                            这个 Bot+网页、自动装环境、面向普通用户。
+REM ============================================================================
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 

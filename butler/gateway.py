@@ -1,15 +1,30 @@
 # -*- coding: utf-8 -*-
-"""微信收发网关：把底层 wechatauto 的消息收发封装成统一接口。
+"""微信收发网关：把底层 wechatauto 的 UIA 操作封装成统一的收发接口。
 
-复用 wxchatai-master 项目中的收发方式（方法名与 bot.py 完全一致）：
-  连接：WeChat()，读取 .nickname
-  收信：WeChat().AddListenChat(昵称, 回调) + WeChat().StartListening()
-       回调签名 callback(msg, chat)；msg 提供 is_self/attr/type/content/sender
-  发信：WeChat().SendMsg(text, 昵称)
-  发文件：WeChat().SendFiles(filepath, 昵称)
-  激活窗口：WeChat().ChatWith(昵称)
+**文件作用**
+全项目唯一直接驱动微信客户端的模块。上层（engine/agent/webui）只认
+BaseGateway 的方法签名，不关心底下是真实微信还是假数据。
 
-WechatautoGateway 用于真实运行；MockGateway 用于开发/单元测试，不依赖微信。
+**包含内容**
+  BaseGateway          抽象接口
+  WechatautoGateway    真实微信：连接、注册监听、发文本、发文件、列会话/群、搜联系人、读历史
+  MockGateway          离线假网关：给单元测试和 --mock 演示用，完全不碰微信
+
+**底层依赖到的 wechatauto 能力**（方法名与官方示例一致）
+  连接        WeChat()，读 .nickname 拿机器人昵称
+  收信        AddListenChat(昵称, 回调) + StartListening()；回调签名 callback(msg, chat)，
+              msg 提供 is_self / attr / type / content / sender
+  发信        SendMsg(text, 昵称)
+  发文件      SendFiles(filepath, 昵称)
+  激活窗口    ChatWith(昵称)
+
+**两个实现细节**
+  · send_text 会检查底层返回 `status == "成功"`，失败向上抛，避免"以为发出去了其实没发"；
+  · UIA 有线程亲和性——所有微信调用必须在同一线程，webui 因此用单线程 HTTPServer。
+
+**与谁配合**
+  engine.py 持有网关实例做收发；main.py 按 --mock 决定注入哪个；
+  webui.py 用 list_sessions / search_contacts 填通讯录页面。
 """
 from __future__ import annotations
 
