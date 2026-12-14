@@ -26,6 +26,7 @@ Source: "dist\WeChatButler\*"; DestDir: "{app}"; Flags: recursesubdirs createall
 Source: "butler_config.package.json"; DestDir: "{app}"; DestName: "butler_config.json"; Flags: ignoreversion
 Source: "butler_config.example.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "app.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

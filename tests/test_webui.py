@@ -28,6 +28,13 @@ def _req(port, path, method="GET", body=None):
         return json.loads(r.read().decode("utf-8"))
 
 
+class _FakeHandler:
+    """只提供 _is_local_request 需要的 headers 属性（不启动真实服务器）。"""
+
+    def __init__(self, headers):
+        self.headers = headers
+
+
 class WebUITest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="webui_")
@@ -81,11 +88,42 @@ class WebUITest(unittest.TestCase):
     def test_owner_protection_and_owners(self):
         # 不能删除/降级管理员以外没问题；设置主人号后成为 owner 且不可删
         r = _req(self.port, "/api/owners", "POST", {"owners": ["老板号"]})
+        self.assertTrue(r["ok"])
         roles = {p["name"]: p["role"] for p in r["state"]["roster"]}
         self.assertEqual(roles["老板号"], "owner")
         # 删除主人应失败
         r = _req(self.port, "/api/roster/delete", "POST", {"name": "老板号"})
         self.assertFalse(r["ok"])
+
+    def test_owner_cannot_be_emptied(self):
+        # 空 owners 必须被拒绝：否则没人能改转发目标 / 调整角色
+        _req(self.port, "/api/owners", "POST", {"owners": ["老板号"]})
+        r = _req(self.port, "/api/owners", "POST", {"owners": []})
+        self.assertFalse(r["ok"])
+        r = _req(self.port, "/api/owners", "POST", {"owners": ["  ", ""]})
+        self.assertFalse(r["ok"])
+        self.assertEqual(_req(self.port, "/api/state")["owners"], ["老板号"])
+
+    def test_former_owner_demoted(self):
+        # 换主人后，旧主人必须降级为管理，不能继续留任 OWNER
+        _req(self.port, "/api/owners", "POST", {"owners": ["老板号"]})
+        r = _req(self.port, "/api/owners", "POST", {"owners": ["新老板号"]})
+        roles = {p["name"]: p["role"] for p in r["state"]["roster"]}
+        self.assertEqual(roles["新老板号"], "owner")
+        self.assertEqual(roles["老板号"], "admin")
+        self.assertEqual(_req(self.port, "/api/state")["owners"], ["新老板号"])
+
+    def test_non_local_origin_rejected(self):
+        # 跨站 / DNS rebinding 请求必须被拒（否则任意网页可接管主人号）
+        def is_local(headers):
+            return webui._Handler._is_local_request.__get__(_FakeHandler(headers))()
+
+        self.assertFalse(is_local({"Host": "evil.com"}))
+        self.assertFalse(is_local({"Host": "127.0.0.1:8123", "Origin": "http://evil.com"}))
+        self.assertFalse(is_local({"Host": "127.0.0.1:8123", "Referer": "http://evil.com/x"}))
+        self.assertTrue(is_local({"Host": "127.0.0.1:8123", "Origin": "http://127.0.0.1:8123"}))
+        self.assertTrue(is_local({"Host": "localhost:8123"}))
+        self.assertTrue(is_local({}))
 
     def test_bot_switch(self):
         r = _req(self.port, "/api/settings", "POST", {"bot_enabled": False})
@@ -109,6 +147,18 @@ class WebUITest(unittest.TestCase):
         self.assertEqual(z["persona"], pid)
         self.assertFalse(_req(self.port, "/api/personas/delete", "POST", {"id": "steward"})["ok"])
         self.assertTrue(_req(self.port, "/api/personas/delete", "POST", {"id": pid})["ok"])
+
+    def test_realname_persona_is_not_builtin(self):
+        """真人契约型人格属于用户数据：可删、不会被 builtin 标记锁死。"""
+        _req(self.port, "/api/personas", "POST", {
+            "id": "someone_contract", "title": "某人（契约）", "prompt": "你是某人。"})
+        r = _req(self.port, "/api/personas")
+        item = [p for p in r["personas"] if p["id"] == "someone_contract"][0]
+        self.assertFalse(item["builtin"])
+        self.assertTrue(_req(self.port, "/api/personas/delete", "POST", {"id": "someone_contract"})["ok"])
+        # 内置的仍然是内置
+        r = _req(self.port, "/api/personas")
+        self.assertTrue([p for p in r["personas"] if p["id"] == "steward"][0]["builtin"])
 
     def test_probe_models(self):
         import http.server

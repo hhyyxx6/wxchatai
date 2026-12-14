@@ -28,6 +28,9 @@ from .models import Role
 
 _STATE = {}
 
+# 网页只服务本机：允许的 Host / Origin 主机名（挡 DNS rebinding 与跨站表单提交）
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- 实时日志缓冲
@@ -110,11 +113,13 @@ def _state_payload():
 
 def _upsert(name, role_str, remark=""):
     engine = _engine()
+    if not name:
+        return False, "昵称不能为空"
     role = Role(role_str)
     if role == Role.OWNER:
-        raise ValueError("不能通过名单接口设为主人，请用 owners 设置")
+        return False, "不能通过名单接口设为主人，请用 owners 设置"
     engine.storage.upsert_person(name, role, remark or "")
-    return True
+    return True, "已保存"
 
 
 def _delete(name):
@@ -161,10 +166,30 @@ def _save_settings(data):
 
 
 def _save_owners(owners):
+    """设置主人号（最高权限）。
+
+    安全约束：
+      · 至少保留一个主人——否则没有任何人能改转发目标 / 调整角色（SET_ROLE/SET_TARGET 仅 OWNER）；
+      · 被撤销的主人**降级为管理**而不是留在 OWNER，避免"换主人后旧主人仍是主人"；
+      · 只改配置文件里的 owners 字段，其它字段原样保留。
+    """
     engine = _engine()
     path = _STATE["config_path"]
-    owners = [o.strip() for o in owners if o and o.strip()]
-    # 写回配置文件
+    if isinstance(owners, str):
+        owners = owners.replace("，", ",").split(",")
+    cleaned = []
+    seen = set()
+    for o in (owners or []):
+        s = str(o).strip()
+        if s and s not in seen:
+            seen.add(s)
+            cleaned.append(s)
+    owners = cleaned
+    if not owners:
+        return False, "至少保留一个主人号（否则没人能改转发目标或调整角色）"
+
+    old_owners = list(getattr(engine.config, "owners", []) or [])
+
     cfg = {}
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
@@ -174,12 +199,20 @@ def _save_owners(owners):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
-    # 更新内存配置并把主人写进名单（OWNER）
+
+    # 更新内存配置，落名单：新主人 -> OWNER，被撤下的旧主人 -> ADMIN
     engine.config.owners = owners
     for o in owners:
         engine.storage.upsert_person(o, Role.OWNER, remark="主人")
         engine.storage.set_role(o, Role.OWNER)
-    return True
+    for o in old_owners:
+        if o in seen:
+            continue
+        p = engine.storage.get_person(o)
+        if p and p.role == Role.OWNER:
+            engine.storage.set_role(o, Role.ADMIN)
+            logger.info("主人号已撤销，降级为管理: %s", o)
+    return True, "主人号已保存（%d 个）" % len(owners)
 
 
 # ---------------------------------------------------------------- 记忆管理
@@ -509,9 +542,39 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    # ------------------------------------------------------------ 本地校验
+    def _is_local_request(self):
+        """只接受来自本机的请求：校验 Host 与 Origin/Referer。
+
+        目的：挡住 DNS rebinding 与跨站表单提交——否则任意网页都能 POST
+        /api/owners 把"主人号"改成攻击者指定的昵称，从而接管最高权限。
+        """
+        host = (self.headers.get("Host") or "").strip()
+        hostname = host
+        if hostname.startswith("["):                       # [::1]:8123
+            hostname = hostname.split("]")[0] + "]"
+        elif ":" in hostname:
+            hostname = hostname.split(":")[0]
+        if hostname and hostname.lower() not in _LOCAL_HOSTS:
+            return False
+        for hdr in ("Origin", "Referer"):
+            v = (self.headers.get(hdr) or "").strip()
+            if not v:
+                continue
+            try:
+                h = (urlparse(v).hostname or "").lower()
+            except Exception:
+                return False
+            if h and h not in _LOCAL_HOSTS:
+                return False
+        return True
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if not self._is_local_request():
+            self._send({"error": "forbidden: 只允许本机访问"}, 403)
+            return
         try:
             if path == "/" or path == "/index.html":
                 self._send(raw=INDEX_HTML.encode("utf-8"),
@@ -575,11 +638,14 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if not self._is_local_request():
+            self._send({"error": "forbidden: 只允许本机访问"}, 403)
+            return
         data = self._body()
         try:
             if path == "/api/roster/add":
-                _upsert(data.get("name", "").strip(), data.get("role", "normal"), data.get("remark", ""))
-                self._send({"ok": True, "state": _state_payload()})
+                ok, msg = _upsert(data.get("name", "").strip(), data.get("role", "normal"), data.get("remark", ""))
+                self._send({"ok": ok, "msg": msg, "state": _state_payload()})
             elif path == "/api/roster/delete":
                 ok, msg = _delete(data.get("name", "").strip())
                 self._send({"ok": ok, "msg": msg, "state": _state_payload()})
@@ -589,22 +655,23 @@ class _Handler(BaseHTTPRequestHandler):
             elif path == "/api/roster/bulk":
                 items = data.get("items", [])
                 added = 0
+                skipped = 0
                 for it in items:
                     name = (it.get("name") or "").strip()
                     if not name:
                         continue
-                    try:
-                        _upsert(name, it.get("role", "normal"), it.get("remark", ""))
+                    ok, _msg = _upsert(name, it.get("role", "normal"), it.get("remark", ""))
+                    if ok:
                         added += 1
-                    except Exception:
-                        continue
-                self._send({"ok": True, "added": added, "state": _state_payload()})
+                    else:
+                        skipped += 1
+                self._send({"ok": True, "added": added, "skipped": skipped, "state": _state_payload()})
             elif path == "/api/settings":
                 _save_settings(data)
                 self._send({"ok": True, "state": _state_payload()})
             elif path == "/api/owners":
-                _save_owners(data.get("owners", []))
-                self._send({"ok": True, "state": _state_payload()})
+                ok, msg = _save_owners(data.get("owners", []))
+                self._send({"ok": ok, "msg": msg, "state": _state_payload()})
             elif path == "/api/memory/clear":
                 mem = _memory_store()
                 if mem is not None:
@@ -1203,7 +1270,7 @@ async function addSelected(){
   }
   if(!items.length){ toast('请先勾选联系人'); return; }
   const r=await api('/api/roster/bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
-  toast('已加入 '+r.added+' 个');
+  toast('已加入 '+r.added+' 个'+(r.skipped?('，跳过 '+r.skipped+' 个'):''));
   SELECTED.clear(); await refresh();
   const al=document.getElementById('autoLearn');
   if(al && al.checked){ for(const it of items){ await learnHistory(it.name); } }
@@ -1228,7 +1295,8 @@ async function saveSettings(){
 async function saveOwners(){
   const owners=document.getElementById('owners').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
   const r=await api('/api/owners',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owners})});
-  if(r.ok){ toast('主人号已保存'); await refresh(); }
+  if(r.ok){ toast(r.msg||'主人号已保存'); await refresh(); }
+  else { toast(r.msg||'保存失败'); }
 }
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }

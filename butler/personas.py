@@ -2,7 +2,15 @@
 """人格预设库。
 
 每个人格 = 一段"行为契约"提示词，决定 AI 对某人的说话风格、性格与边界。
-内置若干可直接用的通用预设；用户也可在网页「人格设定」里新建/编辑自定义人格。
+
+**分层约定（重要）**
+- 本文件里的 BUILTIN_PERSONAS 是**唯一随代码发布的内置人格**，全部为通用预设，
+  不含任何真实姓名、学校、城市、电话、住址等个人可识别信息。
+- 涉及具体真人的"契约型"人格（例如从真实聊天记录里提炼的说话指纹）属于**用户本地数据**，
+  只能保存在数据目录的 personas.json 里，`builtin` 必须为 false：
+  不进代码、不进安装包、可被用户在网页上删除。
+- 人格 id 是否内置，以本文件的键为准（见 is_builtin_persona / Storage.load 的归一化）；
+  任何外部数据都不能把自己标成 builtin 来锁死自己。
 
 - Person.persona 存人格 id（空 = 用默认内置人格）。
 - AgentBrain 在组装 system 时，优先取"该监听对象被分配的人格"提示词。
@@ -55,6 +63,11 @@ BUILTIN_PERSONAS = {
 }
 
 DEFAULT_PERSONA_KEY = "steward"
+
+
+def is_builtin_persona(persona_id: str) -> bool:
+    """人格是否为随代码发布的内置通用预设（只有本文件的键才算）。"""
+    return persona_id in BUILTIN_PERSONAS
 
 
 def builtin_default_prompt() -> str:

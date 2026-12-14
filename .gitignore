@@ -1,30 +1,61 @@
-# ---- Python ----
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-env/
-
-# ---- 本地隐私 / 运行数据（务必不要提交）----
+# ───────────────────────────── 本地运行数据（绝不入库）
+# 名单 / 设置 / 归档 / 人格库：含真实联系人昵称、wxid、聊天内容
 butler_data/
 butler_data_demo/
 memory/
 wechatauto_logs/
 *.log
-run_all.log
-butler_config.json
-butler_config.local.json
+*.jsonl
 
-# ---- 构建产物 ----
+# 真实配置（含 api_key、owners、初始名单）
+butler_config.json
+!butler_config.example.json
+!butler_config.package.json
+
+# 用户级人设文件（可能含真实姓名与说话指纹）
+prompts/
+fewshot/
+
+# ───────────────────────────── Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.eggs/
 build/
 dist/
-installer_out/
 *.spec.bak
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# ---- 编辑器 / 系统 ----
-.opencode/
-.idea/
+# ───────────────────────────── 虚拟环境
+.venv/
+venv/
+env/
+ENV/
+
+# ───────────────────────────── 打包与安装产物
+installer_out/
+*.exe
+*.msi
+*.pkg
+!app.ico
+
+# ───────────────────────────── 编辑器 / 工具
 .vscode/
-.DS_Store
+.idea/
+.opencode/
+_srcbak_*/
+*.tmp
+*.bak
 Thumbs.db
+desktop.ini
+.DS_Store
+
+# �ڲ�������־������ʵ��ϵ���ǳ�/wxid��������������
+PRD.md
+
