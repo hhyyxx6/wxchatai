@@ -1,0 +1,36 @@
+{
+  "data_dir": "butler_data",
+  "owners": [],
+  "command_prefix": "/",
+  "initial_people": [],
+  "enable_agent": true,
+  "persona_dir": "prompts",
+  "memory_dir": "memory",
+  "fewshot_dir": "",
+  "context_turns": 12,
+  "memory_log_threshold": 40,
+  "decision_mode": "llm",
+  "default_persona": "",
+  "llm": {
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-chat",
+    "temperature": 0.85,
+    "max_tokens": 320,
+    "api_key": ""
+  },
+  "seed_settings": {
+    "auto_reply": true,
+    "auto_forward": false,
+    "forward_targets": [],
+    "reply_template": "（管家自动回复）已收到你的消息，会转达给主人。",
+    "forward_header": "[管家转发] 来自 {sender}: {content}",
+    "quiet_start": "23:00",
+    "quiet_end": "08:00",
+    "max_view": 20,
+    "archive_limit": 200,
+    "bubble_max_chars": 18,
+    "max_bubbles": 2,
+    "reply_skip_prob": 0.08
+  },
+  "logger_level": "INFO"
+}

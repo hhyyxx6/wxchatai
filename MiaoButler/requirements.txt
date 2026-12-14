@@ -1,0 +1,6 @@
+# wxchat butler runtime deps (WeChat IO via wechatauto-replica; Python 3.11)
+wechatauto-replica
+openai~=1.61.0
+pyautogui
+psutil
+filelock

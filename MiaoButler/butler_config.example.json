@@ -1,0 +1,41 @@
+{
+  "data_dir": "butler_data_demo",
+  "owners": ["我的主号", "我的备用号"],
+  "command_prefix": "/",
+  "initial_people": [
+    {"name": "同事A", "role": "normal", "remark": "普通指定人-关注消息"},
+    {"name": "助理B", "role": "admin", "remark": "管理员-可管理机器人设置"}
+  ],
+
+  "enable_agent": true,
+  "persona_dir": "prompts",
+  "memory_dir": "memory",
+  "fewshot_dir": "",
+  "context_turns": 12,
+  "memory_log_threshold": 40,
+  "decision_mode": "llm",
+  "default_persona": "",
+
+  "llm": {
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "temperature": 0.85,
+    "max_tokens": 320
+  },
+
+  "seed_settings": {
+    "auto_reply": true,
+    "auto_forward": true,
+    "forward_targets": ["我的备用号"],
+    "reply_template": "（管家自动回复）已收到你的消息，会转达给主人。",
+    "forward_header": "[管家转发] 来自 {sender}: {content}",
+    "quiet_start": "23:00",
+    "quiet_end": "08:00",
+    "max_view": 20,
+    "archive_limit": 200,
+    "bubble_max_chars": 18,
+    "max_bubbles": 2,
+    "reply_skip_prob": 0.08
+  },
+  "logger_level": "INFO"
+}
