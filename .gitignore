@@ -1,11 +1,30 @@
+# ---- Python ----
 __pycache__/
-*.pyc
-wxauto_logs/
-Memory_Temp/
-screenshot/
-wxauto文件/
-wxautox文件下载/
-WXAUTOX_LICENSE
-.env
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# ---- 本地隐私 / 运行数据（务必不要提交）----
+butler_data/
+butler_data_demo/
+memory/
+wechatauto_logs/
 *.log
-config.py
+run_all.log
+butler_config.json
+butler_config.local.json
+
+# ---- 构建产物 ----
+build/
+dist/
+installer_out/
+*.spec.bak
+
+# ---- 编辑器 / 系统 ----
+.opencode/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
